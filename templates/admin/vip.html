@@ -1,0 +1,180 @@
+{% extends "admin/base.html" %}
+
+{% block title %}会员管理 - NeoPay 付费中台{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="/admin/dashboard">首页</a></li>
+<li class="breadcrumb-item active">会员管理</li>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- 搜索栏 -->
+    <div class="row mb-3">
+        <div class="col-md-6">
+            <h3>会员管理</h3>
+        </div>
+        <div class="col-md-6 text-end">
+            <!-- 搜索表单 -->
+            <form class="d-flex" method="get" action="/admin/vip">
+                <input class="form-control me-2" type="search" placeholder="用户ID/产品ID" name="keyword" value="{{ keyword or '' }}">
+                <button class="btn btn-outline-success" type="submit">搜索</button>
+            </form>
+        </div>
+    </div>
+    
+    <!-- 会员列表 -->
+    <div class="card">
+        <div class="card-body">
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>产品ID</th>
+                        <th>用户ID</th>
+                        <th>到期时间</th>
+                        <th>创建时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for vip in vips %}
+                    <tr>
+                        <td>{{ vip.id }}</td>
+                        <td>{{ vip.app_id }}</td>
+                        <td>{{ vip.user_id }}</td>
+                        <td>{{ vip.expire_time.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                        <td>{{ vip.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                        <td>
+                            <button class="btn btn-sm btn-warning" onclick="addDays({{ vip.id }})">续费</button>
+                            <button class="btn btn-sm btn-info" onclick="updateExpire({{ vip.id }})">修改到期</button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            
+            <!-- 分页 -->
+            <nav aria-label="Page navigation">
+                <ul class="pagination justify-content-center">
+                    {% if page > 1 %}
+                    <li class="page-item">
+                        <a class="page-link" href="/admin/vip?page={{ page - 1 }}&keyword={{ keyword or '' }}">上一页</a>
+                    </li>
+                    {% endif %}
+                    
+                    <li class="page-item disabled">
+                        <span class="page-link">第 {{ page }} 页，共 {{ total }} 条</span>
+                    </li>
+                    
+                    {% if vips|length == 20 %}
+                    <li class="page-item">
+                        <a class="page-link" href="/admin/vip?page={{ page + 1 }}&keyword={{ keyword or '' }}">下一页</a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+    </div>
+</div>
+
+<!-- 续费模态框 -->
+<div class="modal fade" id="addDaysModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="addDaysForm" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="vip_id" id="addDays_vip_id" value="">
+                
+                <div class="modal-header">
+                    <h5 class="modal-title">手动续费</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">叠加天数 *</label>
+                        <input type="number" class="form-control" name="days" id="addDays_days" min="1" required>
+                    </div>
+                </div>
+                
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">确认续费</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 修改到期时间模态框 -->
+<div class="modal fade" id="updateExpireModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="updateExpireForm" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="vip_id" id="updateExpire_vip_id" value="">
+                
+                <div class="modal-header">
+                    <h5 class="modal-title">修改到期时间</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">到期时间 *</label>
+                        <input type="datetime-local" class="form-control" name="expire_time" id="updateExpire_time" required>
+                    </div>
+                </div>
+                
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">确认修改</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function addDays(id) {
+        $('#addDays_vip_id').val(id);
+        $('#addDays_days').val('');
+        $('#addDaysModal').modal('show');
+    }
+    
+    function updateExpire(id) {
+        $('#updateExpire_vip_id').val(id);
+        $('#updateExpire_time').val('');
+        $('#updateExpireModal').modal('show');
+    }
+    
+    // 续费表单提交
+    $('#addDaysForm').submit(function(e) {
+        e.preventDefault();
+        
+        $.post('/admin/api/vip/add-days', $(this).serialize(), function(data) {
+            if (data.code === 0) {
+                location.reload();
+            } else {
+                alert(data.msg);
+            }
+        });
+    });
+    
+    // 修改到期时间表单提交
+    $('#updateExpireForm').submit(function(e) {
+        e.preventDefault();
+        
+        $.post('/admin/api/vip/update-expire', $(this).serialize(), function(data) {
+            if (data.code === 0) {
+                location.reload();
+            } else {
+                alert(data.msg);
+            }
+        });
+    });
+</script>
+{% endblock %}

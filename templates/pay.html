@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>支付页面 - {{ site_name or 'NeoPay 付费中台' }}</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- 自定义 CSS -->
+    <link href="/static/css/custom.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <div class="row justify-content-center mt-5">
+            <div class="col-md-6">
+                <div class="card shadow">
+                    <div class="card-header text-center bg-primary text-white">
+                        <h4 class="mb-0">{{ site_name or 'NeoPay 付费中台' }}</h4>
+                    </div>
+                    <div class="card-body">
+                        <!-- 订单信息 -->
+                        <div class="text-center mb-4">
+                            <h5>{{ product_name or '产品名称' }}</h5>
+                            <h6 class="text-muted">{{ plan_name or '套餐名称' }}</h6>
+                            <div class="display-4 text-danger my-3">¥{{ "%.2f"|format(amount or 0) }}</div>
+                        </div>
+                        
+                        <!-- 支付方式选择 -->
+                        <div class="mb-3">
+                            <label class="form-label">选择支付方式</label>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-outline-success flex-grow-1 pay-type-btn" data-pay-type="wechat">
+                                    微信支付
+                                </button>
+                                <button type="button" class="btn btn-outline-primary flex-grow-1 pay-type-btn" data-pay-type="alipay">
+                                    支付宝支付
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <!-- 支付二维码 -->
+                        <div id="qrcode-container" class="text-center mb-3" style="display: none;">
+                            <div id="qrcode"></div>
+                            <p class="text-muted mt-2">请使用 <span id="pay-type-text">微信</span> 扫码支付</p>
+                        </div>
+                        
+                        <!-- 支付按钮 -->
+                        <div class="d-grid">
+                            <button type="button" id="pay-button" class="btn btn-lg btn-danger" onclick="startPay()">立即支付</button>
+                        </div>
+                        
+                        <!-- 支付倒计时 -->
+                        <div id="pay-timer" class="text-center mt-3" style="display: none;">
+                            <p class="text-muted">支付剩余时间：<span id="timer-count">1800</span> 秒</p>
+                        </div>
+                        
+                        <!-- 支付状态 -->
+                        <div id="pay-status" class="text-center mt-3" style="display: none;">
+                            <div class="alert alert-success">
+                                支付成功！正在跳转...
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap 5 JS Bundle with Popper -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- jQuery -->
+    <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
+    <!-- QRCode.js -->
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+    <!-- 自定义 JS -->
+    <script src="/static/js/pay.js"></script>
+    
+    <script>
+        // 订单信息
+        var orderNo = "{{ order_no or '' }}";
+        var payUrl = "";
+        var payType = "wechat";
+        var pollingInterval = null;
+        var timerInterval = null;
+        var remainingSeconds = 1800; // 30分钟
+        
+        // 选择支付方式
+        $('.pay-type-btn').click(function() {
+            $('.pay-type-btn').removeClass('active');
+            $(this).addClass('active');
+            payType = $(this).data('pay-type');
+        });
+        
+        // 默认选中第一个支付方式
+        $('.pay-type-btn').first().addClass('active');
+        
+        // 开始支付
+        function startPay() {
+            if (!orderNo) {
+                alert('订单号不能为空');
+                return;
+            }
+            
+            // 防重复提交
+            $('#pay-button').prop('disabled', true);
+            $('#pay-button').text('支付处理中...');
+            
+            // 调用后端接口获取支付链接
+            $.post('/api/pay/get-qrcode', {
+                order_no: orderNo,
+                pay_type: payType
+            }, function(data) {
+                if (data.code === 0) {
+                    payUrl = data.data.pay_url;
+                    
+                    // 显示二维码
+                    $('#qrcode').empty();
+                    new QRCode(document.getElementById('qrcode'), {
+                        text: payUrl,
+                        width: 200,
+                        height: 200
+                    });
+                    
+                    $('#qrcode-container').show();
+                    $('#pay-type-text').text(payType === 'wechat' ? '微信' : '支付宝');
+                    
+                    // 显示倒计时
+                    $('#pay-timer').show();
+                    startTimer();
+                    
+                    // 开始轮询订单状态
+                    startPolling();
+                } else {
+                    alert(data.msg);
+                    $('#pay-button').prop('disabled', false);
+                    $('#pay-button').text('立即支付');
+                }
+            }).fail(function() {
+                alert('获取支付链接失败');
+                $('#pay-button').prop('disabled', false);
+                $('#pay-button').text('立即支付');
+            });
+        }
+        
+        // 开始倒计时
+        function startTimer() {
+            timerInterval = setInterval(function() {
+                remainingSeconds--;
+                $('#timer-count').text(remainingSeconds);
+                
+                if (remainingSeconds <= 0) {
+                    clearInterval(timerInterval);
+                    alert('支付超时，请重新下单');
+                    $('#pay-button').prop('disabled', false);
+                    $('#pay-button').text('立即支付');
+                    $('#qrcode-container').hide();
+                    $('#pay-timer').hide();
+                }
+            }, 1000);
+        }
+        
+        // 开始轮询订单状态
+        function startPolling() {
+            pollingInterval = setInterval(function() {
+                $.post('/api/order/query', {
+                    order_no: orderNo
+                }, function(data) {
+                    if (data.code === 0 && data.data.pay_status === 1) {
+                        // 支付成功
+                        clearInterval(pollingInterval);
+                        clearInterval(timerInterval);
+                        
+                        $('#pay-status').show();
+                        $('#qrcode-container').hide();
+                        $('#pay-timer').hide();
+                        $('#pay-button').hide();
+                        
+                        // 跳转回 return_url
+                        setTimeout(function() {
+                            var returnUrl = "{{ return_url or '' }}";
+                            if (returnUrl) {
+                                window.location.href = returnUrl;
+                            } else {
+                                window.location.href = '/';
+                            }
+                        }, 2000);
+                    }
+                });
+            }, 3000); // 每3秒轮询一次
+        }
+    </script>
+</body>
+</html>
