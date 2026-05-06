@@ -24,11 +24,9 @@ CREATE TABLE IF NOT EXISTS `neopay_admin` (
   UNIQUE KEY `uk_username` (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='管理员表';
 
--- 插入默认管理员账号（密码：admin123，需首次登录修改）
--- 密码 hash 对应 bcrypt hash of 'admin123'
-INSERT INTO `neopay_admin` (`username`, `password`) VALUES
-('admin', '$2b$12$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeG6Lruj3vjPGga31lW')
-ON DUPLICATE KEY UPDATE `username` = `username`;
+-- 默认管理员账号由 DataInitializer 在首次启动时自动创建
+-- 账号: admin  密码: admin123
+-- 使用 Spring Security BCryptPasswordEncoder 生成正确的 hash
 
 -- =====================================================
 -- 2. 接入产品表 neopay_product
@@ -168,8 +166,8 @@ CREATE TABLE IF NOT EXISTS `neopay_admin_oper_log` (
   `oper_ip` varchar(50) NOT NULL COMMENT '操作IP',
   `oper_type` varchar(20) NOT NULL COMMENT '新增/编辑/删除/修改',
   `oper_content` varchar(255) NOT NULL COMMENT '操作内容',
-  `before_value` longtext DEFAULT '' COMMENT '操作前数据',
-  `after_value` longtext DEFAULT '' COMMENT '操作后数据',
+  `before_value` longtext COMMENT '操作前数据',
+  `after_value` longtext COMMENT '操作后数据',
   `created_at` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '操作时间',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='后台操作审计日志表';
