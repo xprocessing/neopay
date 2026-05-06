@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NeoPay - <span th:text="${product != null ? '编辑产品' : '新增产品'}">产品编辑</span></title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row">
+            <div class="col-md-2 bg-dark vh-100 p-0">
+                <div class="p-3 text-white border-bottom"><h5><i class="bi bi-shield-check"></i> NeoPay</h5></div>
+                <ul class="nav flex-column p-3">
+                    <li class="nav-item"><a href="/admin/dashboard" class="nav-link text-white"><i class="bi bi-speedometer2"></i> 控制台</a></li>
+                    <li class="nav-item"><a href="/admin/product/list" class="nav-link text-white active"><i class="bi bi-box"></i> 产品管理</a></li>
+                    <li class="nav-item"><a href="/admin/plan/list" class="nav-link text-white"><i class="bi bi-card-list"></i> 套餐管理</a></li>
+                    <li class="nav-item"><a href="/admin/order/list" class="nav-link text-white"><i class="bi bi-cart"></i> 订单管理</a></li>
+                    <li class="nav-item"><a href="/admin/vip/list" class="nav-link text-white"><i class="bi bi-person-badge"></i> 会员管理</a></li>
+                    <li class="nav-item"><a href="/admin/pay/config" class="nav-link text-white"><i class="bi bi-credit-card"></i> 支付配置</a></li>
+                    <li class="nav-item"><a href="/admin/system/setting" class="nav-link text-white"><i class="bi bi-gear"></i> 系统设置</a></li>
+                    <li class="nav-item mt-3"><a href="/admin/logout" class="nav-link text-danger"><i class="bi bi-box-arrow-right"></i> 退出登录</a></li>
+                </ul>
+            </div>
+            <div class="col-md-10 p-4">
+                <h4 class="mb-4"><i class="bi bi-box"></i> <span th:text="${product != null ? '编辑产品' : '新增产品'}"></span></h4>
+                <div class="card">
+                    <div class="card-body">
+                        <form id="productForm">
+                            <input type="hidden" name="id" th:value="${product?.id}">
+                            <div class="mb-3 row">
+                                <label class="col-sm-2 col-form-label">产品名称</label>
+                                <div class="col-sm-6">
+                                    <input type="text" class="form-control" name="name" th:value="${product?.name}" required>
+                                </div>
+                            </div>
+                            <div class="mb-3 row">
+                                <label class="col-sm-2 col-form-label">Logo地址</label>
+                                <div class="col-sm-6">
+                                    <input type="text" class="form-control" name="logo" th:value="${product?.logo}" placeholder="选填">
+                                </div>
+                            </div>
+                            <div class="mb-3 row">
+                                <label class="col-sm-2 col-form-label">状态</label>
+                                <div class="col-sm-6">
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input" type="checkbox" name="status" value="1"
+                                               th:checked="${product == null || product.status == 1}">
+                                        <label class="form-check-label">启用</label>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="mb-3 row" th:if="${product != null}">
+                                <label class="col-sm-2 col-form-label">AppID</label>
+                                <div class="col-sm-6">
+                                    <code th:text="${product?.appId}"></code>
+                                </div>
+                            </div>
+                            <div class="mb-3 row" th:if="${product != null}">
+                                <label class="col-sm-2 col-form-label">AppKey</label>
+                                <div class="col-sm-6">
+                                    <code th:text="${product?.appKey}"></code>
+                                </div>
+                            </div>
+                            <div class="mb-3 row">
+                                <div class="col-sm-6 offset-sm-2">
+                                    <button type="submit" class="btn btn-primary">保存</button>
+                                    <a href="/admin/product/list" class="btn btn-secondary ms-2">返回</a>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        document.getElementById('productForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const formData = new FormData(this);
+            if (!document.querySelector('[name="status"]').checked) formData.set('status', '0');
+            fetch('/admin/product/save', {
+                method: 'POST',
+                body: new URLSearchParams(formData)
+            }).then(r => r.json()).then(data => {
+                alert(data.msg);
+                if (data.code === 0) window.location.href = '/admin/product/list';
+            });
+        });
+    </script>
+</body>
+</html>

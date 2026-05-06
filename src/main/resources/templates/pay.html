@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${product != null ? product.name : 'NeoPay'} - 支付中心</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background: #f5f7fb; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        .pay-card { border: none; border-radius: 16px; box-shadow: 0 2px 20px rgba(0,0,0,0.08); overflow: hidden; }
+        .pay-header { background: linear-gradient(135deg, #667eea, #764ba2); color: white; padding: 2rem; text-align: center; }
+        .pay-header h4 { margin: 0; font-weight: 600; }
+        .pay-amount { font-size: 2.5rem; font-weight: 700; margin: 0.5rem 0; }
+        .pay-method { cursor: pointer; border: 2px solid #e0e0e0; border-radius: 12px; padding: 1.5rem; transition: all 0.3s; text-align: center; }
+        .pay-method:hover { border-color: #667eea; }
+        .pay-method.active { border-color: #667eea; background: #f0f0ff; }
+        .pay-method img { width: 60px; height: 60px; margin-bottom: 0.5rem; }
+        .pay-btn { background: linear-gradient(135deg, #667eea, #764ba2); border: none; border-radius: 12px; padding: 1rem; font-size: 1.1rem; font-weight: 600; }
+        .pay-btn:disabled { opacity: 0.6; }
+        .countdown { font-size: 0.9rem; color: #999; }
+        .qr-code { text-align: center; padding: 1rem; display: none; }
+        .qr-code img { width: 200px; height: 200px; }
+        .error-page { text-align: center; padding: 4rem 2rem; }
+        .error-page h2 { color: #dc3545; }
+    </style>
+</head>
+<body>
+    <div class="container py-5">
+        <div class="row justify-content-center">
+            <div class="col-md-6 col-lg-5">
+                <!-- 错误状态 -->
+                <div class="card pay-card" th:if="${error}">
+                    <div class="error-page">
+                        <h2><i class="bi bi-exclamation-triangle"></i></h2>
+                        <p class="text-muted" th:text="${error}">错误信息</p>
+                        <a href="/" class="btn btn-primary">返回首页</a>
+                    </div>
+                </div>
+                <!-- 正常支付 -->
+                <div class="card pay-card" th:unless="${error}">
+                    <div class="pay-header">
+                        <h4 th:text="${product != null ? product.name : 'NeoPay'}">产品名称</h4>
+                        <div class="pay-amount" th:text="'¥' + ${order.amount}">¥0.00</div>
+                        <p class="mb-0" th:text="${plan != null ? plan.name : ''}">套餐名称</p>
+                        <div class="countdown mt-2">
+                            <span id="countdown">30:00</span> 后订单自动取消
+                        </div>
+                    </div>
+                    <div class="card-body p-4">
+                        <!-- 支付方式选择 -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-6">
+                                <div class="pay-method" id="methodWechat" onclick="selectPayMethod('wechat')">
+                                    <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">💚</div>
+                                    <div class="fw-bold">微信支付</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="pay-method" id="methodAlipay" onclick="selectPayMethod('alipay')">
+                                    <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">💙</div>
+                                    <div class="fw-bold">支付宝</div>
+                                </div>
+                            </div>
+                        </div>
+                        <!-- 支付按钮 -->
+                        <button class="btn btn-primary w-100 pay-btn" id="payBtn" onclick="startPay()" disabled>
+                            请选择支付方式
+                        </button>
+                        <!-- 订单号 -->
+                        <p class="text-center text-muted small mt-3 mb-0">
+                            订单号：<code th:text="${order.orderNo}"></code>
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 支付成功弹窗 -->
+    <div class="modal fade" id="successModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content text-center p-4">
+                <div class="modal-body">
+                    <div style="font-size: 4rem; color: #28a745;">✓</div>
+                    <h4 class="mt-3">支付成功！</h4>
+                    <p>正在跳转回原产品...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const orderNo = '[[${order.orderNo}]]';
+        const returnUrl = '[[${order.returnUrl}]]';
+        let selectedMethod = '';
+        let payStarted = false;
+        let countdownSeconds = 1800; // 30分钟
+
+        // 倒计时
+        function updateCountdown() {
+            const minutes = Math.floor(countdownSeconds / 60);
+            const seconds = countdownSeconds % 60;
+            document.getElementById('countdown').textContent =
+                String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
+            if (countdownSeconds > 0) {
+                countdownSeconds--;
+                setTimeout(updateCountdown, 1000);
+            } else {
+                document.getElementById('payBtn').disabled = true;
+                document.getElementById('payBtn').textContent = '订单已过期';
+            }
+        }
+        updateCountdown();
+
+        // 选择支付方式
+        function selectPayMethod(method) {
+            selectedMethod = method;
+            document.querySelectorAll('.pay-method').forEach(el => el.classList.remove('active'));
+            document.getElementById('method' + method.charAt(0).toUpperCase() + method.slice(1)).classList.add('active');
+            document.getElementById('payBtn').disabled = false;
+            document.getElementById('payBtn').textContent = '确认支付 ¥' + '[[${order.amount}]]';
+        }
+
+        // 防抖变量
+        let payLocked = false;
+
+        // 开始支付（防重复提交，3秒锁定）
+        function startPay() {
+            if (payLocked) return;
+            if (!selectedMethod) {
+                alert('请选择支付方式');
+                return;
+            }
+            payLocked = true;
+            document.getElementById('payBtn').disabled = true;
+            document.getElementById('payBtn').textContent = '支付处理中...';
+
+            // 模拟支付跳转（实际应跳转到第三方支付页面）
+            setTimeout(() => {
+                payLocked = false;
+                document.getElementById('payBtn').disabled = false;
+                document.getElementById('payBtn').textContent = '已完成支付，等待确认...';
+                // 开始轮询订单状态
+                startPolling();
+            }, 3000);
+        }
+
+        // 每3秒轮询订单状态
+        function startPolling() {
+            const pollInterval = setInterval(() => {
+                fetch('/api/pay/status/' + orderNo)
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data.code === 0 && data.data.pay_status === 1) {
+                            clearInterval(pollInterval);
+                            // 支付成功
+                            const modal = new bootstrap.Modal(document.getElementById('successModal'));
+                            modal.show();
+                            // 跳转回原产品
+                            setTimeout(() => {
+                                if (returnUrl) {
+                                    window.location.href = returnUrl;
+                                } else {
+                                    window.location.href = '/';
+                                }
+                            }, 2000);
+                        }
+                    })
+                    .catch(() => {});
+            }, 3000);
+        }
+    </script>
+</body>
+</html>

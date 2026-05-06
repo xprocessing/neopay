@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NeoPay - 套餐编辑</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row">
+            <div class="col-md-2 bg-dark vh-100 p-0">
+                <div class="p-3 text-white border-bottom"><h5><i class="bi bi-shield-check"></i> NeoPay</h5></div>
+                <ul class="nav flex-column p-3">
+                    <li class="nav-item"><a href="/admin/dashboard" class="nav-link text-white"><i class="bi bi-speedometer2"></i> 控制台</a></li>
+                    <li class="nav-item"><a href="/admin/product/list" class="nav-link text-white"><i class="bi bi-box"></i> 产品管理</a></li>
+                    <li class="nav-item"><a href="/admin/plan/list" class="nav-link text-white active"><i class="bi bi-card-list"></i> 套餐管理</a></li>
+                    <li class="nav-item"><a href="/admin/order/list" class="nav-link text-white"><i class="bi bi-cart"></i> 订单管理</a></li>
+                    <li class="nav-item"><a href="/admin/vip/list" class="nav-link text-white"><i class="bi bi-person-badge"></i> 会员管理</a></li>
+                    <li class="nav-item"><a href="/admin/pay/config" class="nav-link text-white"><i class="bi bi-credit-card"></i> 支付配置</a></li>
+                    <li class="nav-item"><a href="/admin/system/setting" class="nav-link text-white"><i class="bi bi-gear"></i> 系统设置</a></li>
+                    <li class="nav-item mt-3"><a href="/admin/logout" class="nav-link text-danger"><i class="bi bi-box-arrow-right"></i> 退出登录</a></li>
+                </ul>
+            </div>
+            <div class="col-md-10 p-4">
+                <h4 class="mb-4"><i class="bi bi-card-list"></i> <span th:text="${plan != null ? '编辑套餐' : '新增套餐'}"></span></h4>
+                <div class="card">
+                    <div class="card-body">
+                        <form id="planForm">
+                            <input type="hidden" name="id" th:value="${plan?.id}">
+                            <div class="mb-3 row">
+                                <label class="col-sm-2 col-form-label">所属产品</label>
+                                <div class="col-sm-6">
+                                    <select class="form-select" name="appId" required>
+                                        <option value="">请选择产品</option>
+                                        <option th:each="p : ${products}" th:value="${p.appId}" th:text="${p.name} + ' (' + ${p.appId} + ')'"
+                                                th:selected="${plan != null && plan.appId == p.appId}"></option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="mb-3 row">
+                                <label class="col-sm-2 col-form-label">套餐名称</label>
+                                <div class="col-sm-6">
+                                    <input type="text" class="form-control" name="name" th:value="${plan?.name}" required>
+                                </div>
+                            </div>
+                            <div class="mb-3 row">
+                                <label class="col-sm-2 col-form-label">价格</label>
+                                <div class="col-sm-6">
+                                    <input type="number" step="0.01" class="form-control" name="price" th:value="${plan?.price}" required>
+                                </div>
+                            </div>
+                            <div class="mb-3 row">
+                                <label class="col-sm-2 col-form-label">有效天数</label>
+                                <div class="col-sm-6">
+                                    <input type="number" class="form-control" name="days" th:value="${plan?.days}" required>
+                                </div>
+                            </div>
+                            <div class="mb-3 row">
+                                <label class="col-sm-2 col-form-label">排序权重</label>
+                                <div class="col-sm-6">
+                                    <input type="number" class="form-control" name="sort" th:value="${plan?.sort ?: 0}">
+                                </div>
+                            </div>
+                            <div class="mb-3 row">
+                                <label class="col-sm-2 col-form-label">状态</label>
+                                <div class="col-sm-6">
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input" type="checkbox" name="status" value="1"
+                                               th:checked="${plan == null || plan.status == 1}">
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="mb-3 row">
+                                <div class="col-sm-6 offset-sm-2">
+                                    <button type="submit" class="btn btn-primary">保存</button>
+                                    <a href="/admin/plan/list" class="btn btn-secondary ms-2">返回</a>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        document.getElementById('planForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const formData = new FormData(this);
+            if (!document.querySelector('[name="status"]').checked) formData.set('status', '0');
+            fetch('/admin/plan/save', {
+                method: 'POST',
+                body: new URLSearchParams(formData)
+            }).then(r => r.json()).then(data => {
+                alert(data.msg);
+                if (data.code === 0) window.location.href = '/admin/plan/list';
+            });
+        });
+    </script>
+</body>
+</html>
