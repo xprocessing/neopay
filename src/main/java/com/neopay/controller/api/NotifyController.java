@@ -1,7 +1,9 @@
 package com.neopay.controller.api;
 
+import com.neopay.entity.SystemConfig;
 import com.neopay.pay.AlipayService;
 import com.neopay.pay.WechatPayService;
+import com.neopay.repository.SystemConfigRepository;
 import com.neopay.service.LogService;
 import com.neopay.service.OrderService;
 import com.neopay.util.IpUtil;
@@ -12,7 +14,6 @@ import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.Map;
 
 /**
  * POST /api/pay/notify/wechat  - 微信支付回调
@@ -30,66 +31,76 @@ public class NotifyController {
     private final AlipayService alipayService;
     private final OrderService orderService;
     private final LogService logService;
+    private final SystemConfigRepository systemConfigRepository;
 
-    // 官方回调IP白名单（微信、支付宝官方回调IP段）
-    private static final String[] WECHAT_IPS = {
-            "127.0.0.1" // 开发环境，生产环境替换为：微信官方回调IP段
-    };
-    private static final String[] ALIPAY_IPS = {
-            "127.0.0.1" // 开发环境，生产环境替换为：支付宝官方回调IP段
-    };
+    // 开发环境默认值（仅本地调试使用）
+    private static final String DEV_WECHAT_IPS = "127.0.0.1";
+    private static final String DEV_ALIPAY_IPS = "127.0.0.1";
 
+    /**
+     * 微信支付回调
+     */
     @PostMapping("/wechat")
     public void wechatNotify(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String ip = IpUtil.getClientIp(request);
 
-        // IP白名单校验
-        if (!isAllowedIp(ip, WECHAT_IPS)) {
-            log.warn("微信回调IP不在白名单: {}", ip);
+        // IP白名单校验（从数据库动态加载，支持CIDR）
+        String[] wechatIps = getWechatNotifyIps();
+        if (!IpUtil.isIpAllowed(ip, wechatIps)) {
+            log.warn("[微信回调] IP不在白名单: {}，白名单: {}", ip, String.join(",", wechatIps));
             response.getWriter().write(wechatPayService.failResponse());
             return;
         }
 
         String body = wechatPayService.parseNotifyBody(request);
 
-        // 官方签名验签
+        // 官方签名验签（微信V3 AEAD_AES_256_GCM 解密）
         if (!wechatPayService.verifyNotifySign(request, body)) {
-            log.warn("微信回调签名验证失败: {}", body);
+            log.warn("[微信回调] 签名验证失败");
             response.getWriter().write(wechatPayService.failResponse());
             return;
         }
 
         try {
-            // 解析订单号并从body获取
-            String orderNo = extractOrderNoFromWechatBody(body);
-            if (orderNo != null) {
-                String tradeNo = extractTradeNoFromWechatBody(body);
-                orderService.processPayCallback(orderNo, tradeNo);
-                logService.logPay(orderNo, "微信支付回调成功: " + body);
+            // 解析解密后的回调数据
+            var notifyData = wechatPayService.parseNotifyData(body);
+            if (notifyData != null) {
+                String orderNo = (String) notifyData.get("out_trade_no");
+                String tradeNo = (String) notifyData.get("transaction_id");
+                String tradeStatus = (String) notifyData.get("trade_state");
+                if (orderNo != null && "SUCCESS".equals(tradeStatus)) {
+                    orderService.processPayCallback(orderNo, tradeNo);
+                    logService.logPay(orderNo, "微信支付回调成功，交易状态: " + tradeStatus);
+                }
             }
             response.getWriter().write(wechatPayService.successResponse());
         } catch (Exception e) {
-            log.error("微信回调处理失败", e);
-            response.getWriter().write(wechatPayService.successResponse()); // 幂等：已支付也返回成功
+            log.error("[微信回调] 处理失败", e);
+            // 幂等：已支付订单也返回成功，避免微信重复推送
+            response.getWriter().write(wechatPayService.successResponse());
         }
     }
 
+    /**
+     * 支付宝支付回调
+     */
     @PostMapping("/alipay")
     public void alipayNotify(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String ip = IpUtil.getClientIp(request);
 
-        // IP白名单校验
-        if (!isAllowedIp(ip, ALIPAY_IPS)) {
-            log.warn("支付宝回调IP不在白名单: {}", ip);
+        // IP白名单校验（从数据库动态加载，支持CIDR）
+        String[] alipayIps = getAlipayNotifyIps();
+        if (!IpUtil.isIpAllowed(ip, alipayIps)) {
+            log.warn("[支付宝回调] IP不在白名单: {}，白名单: {}", ip, String.join(",", alipayIps));
             response.getWriter().write(alipayService.failResponse());
             return;
         }
 
-        Map<String, String> params = alipayService.parseNotifyParams(request);
+        var params = alipayService.parseNotifyParams(request);
 
-        // 官方签名验签
+        // 官方RSA2签名验证
         if (!alipayService.verifyNotifySign(params)) {
-            log.warn("支付宝回调签名验证失败");
+            log.warn("[支付宝回调] 签名验证失败");
             response.getWriter().write(alipayService.failResponse());
             return;
         }
@@ -97,34 +108,36 @@ public class NotifyController {
         try {
             String orderNo = params.get("out_trade_no");
             String tradeNo = params.get("trade_no");
-            if (orderNo != null) {
+            String tradeStatus = params.get("trade_status");
+            // 只处理交易成功状态
+            if (orderNo != null && "TRADE_SUCCESS".equals(tradeStatus)) {
                 orderService.processPayCallback(orderNo, tradeNo);
                 logService.logPay(orderNo, "支付宝支付回调成功: " + params.toString());
             }
             response.getWriter().write(alipayService.successResponse());
         } catch (Exception e) {
-            log.error("支付宝回调处理失败", e);
-            response.getWriter().write(alipayService.successResponse()); // 幂等返回
+            log.error("[支付宝回调] 处理失败", e);
+            // 幂等返回
+            response.getWriter().write(alipayService.successResponse());
         }
     }
 
-    private boolean isAllowedIp(String ip, String[] whitelist) {
-        for (String allowed : whitelist) {
-            if (allowed.equals(ip)) {
-                return true;
-            }
-        }
-        return false;
+    /**
+     * 从数据库获取微信回调IP白名单
+     * 配置格式：逗号分隔的IP或CIDR，如：101.226.0.0/16,140.210.0.0/16,127.0.0.1
+     */
+    private String[] getWechatNotifyIps() {
+        return systemConfigRepository.findByConfigKey("wechat_notify_ips")
+                .map(cfg -> IpUtil.parseWhitelist(cfg.getConfigValue()))
+                .orElse(IpUtil.parseWhitelist(DEV_WECHAT_IPS));
     }
 
-    private String extractOrderNoFromWechatBody(String body) {
-        // 从微信回调XML中提取订单号
-        // 简化实现，实际需要使用XML解析
-        return null;
-    }
-
-    private String extractTradeNoFromWechatBody(String body) {
-        // 从微信回调XML中提取交易号
-        return null;
+    /**
+     * 从数据库获取支付宝回调IP白名单
+     */
+    private String[] getAlipayNotifyIps() {
+        return systemConfigRepository.findByConfigKey("alipay_notify_ips")
+                .map(cfg -> IpUtil.parseWhitelist(cfg.getConfigValue()))
+                .orElse(IpUtil.parseWhitelist(DEV_ALIPAY_IPS));
     }
 }

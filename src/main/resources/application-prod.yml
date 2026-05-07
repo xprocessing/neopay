@@ -1,0 +1,76 @@
+# ============================================
+# NeoPay 生产环境配置
+# 使用方式: java -jar neopay.jar --spring.profiles.active=prod
+# ============================================
+
+server:
+  port: 8000
+
+spring:
+  application:
+    name: neopay
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/neopay?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&connectionCollation=utf8mb4_general_ci
+    username: neopay
+    password: ${MYSQL_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+      idle-timeout: 30000
+      connection-timeout: 30000
+      max-lifetime: 1800000
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: 0
+      timeout: 5000
+      lettuce:
+        pool:
+          max-active: 10
+          max-idle: 5
+          min-idle: 1
+          max-wait: 3000
+  thymeleaf:
+    prefix: classpath:/templates/
+    suffix: .html
+    cache: true
+    mode: HTML
+    encoding: UTF-8
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+    default-property-inclusion: non_null
+  # 生产环境关闭 devtools
+  devtools:
+    restart:
+      enabled: false
+    livereload:
+      enabled: false
+
+# AES-256 加密密钥（生产环境必须从环境变量读取）
+neopay:
+  aes-key: ${NEOPAY_AES_KEY}
+  domain: ${NEOPAY_DOMAIN}
+  admin:
+    jwt-secret: ${NEOPAY_JWT_SECRET}
+    jwt-expire: 7200
+
+# 日志级别
+logging:
+  level:
+    com.neopay: INFO
+    org.springframework.security: WARN
+  file:
+    name: /www/wwwroot/neopay/logs/neopay.log
+    max-size: 50MB
+    max-history: 30

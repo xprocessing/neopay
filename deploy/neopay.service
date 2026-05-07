@@ -1,0 +1,25 @@
+[Unit]
+Description=NeoPay Payment Platform
+After=network.target mysql.service redis.service
+Wants=mysql.service redis.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/www/wwwroot/neopay
+
+# 环境变量 - 请根据实际情况修改
+Environment="MYSQL_PASSWORD=your_mysql_password"
+Environment="REDIS_PASSWORD=your_redis_password"
+Environment="NEOPAY_AES_KEY=your_32_char_aes_key_here_123456"
+Environment="NEOPAY_JWT_SECRET=your_jwt_secret_change_this"
+Environment="NEOPAY_DOMAIN=https://your-domain.com"
+
+ExecStart=/usr/bin/java -Xms512m -Xmx1024m -jar /www/wwwroot/neopay/neopay.jar --spring.profiles.active=prod
+ExecStop=/bin/kill -15 $MAINPID
+SuccessExitStatus=143
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

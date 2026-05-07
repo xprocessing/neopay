@@ -1,18 +1,22 @@
 package com.neopay.service;
 
-import com.neopay.repository.AdminRepository;
-import com.neopay.repository.OrderRepository;
-import com.neopay.repository.PlanRepository;
-import com.neopay.repository.ProductRepository;
+import com.neopay.entity.Order;
+import com.neopay.repository.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
+import jakarta.persistence.criteria.*;
+import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * 数据统计服务
+ */
 @Service
 @RequiredArgsConstructor
 public class StatService {
@@ -23,24 +27,42 @@ public class StatService {
     private final AdminRepository adminRepository;
 
     /**
-     * 获取后台统计数据
+     * 获取后台Dashboard统计数据
      */
     public Map<String, Object> getDashboardStats() {
         Map<String, Object> stats = new HashMap<>();
 
-        long productCount = productRepository.count();
-        long planCount = planRepository.count();
-        long orderCount = orderRepository.count();
-        long adminCount = adminRepository.count();
-
-        // 今日订单数
         LocalDateTime todayStart = LocalDateTime.of(LocalDate.now(), LocalTime.MIN);
-        // 这里简化处理，实际可能需要Specification查询
+        LocalDateTime todayEnd = LocalDateTime.of(LocalDate.now(), LocalTime.MAX);
 
-        stats.put("productCount", productCount);
-        stats.put("planCount", planCount);
-        stats.put("orderCount", orderCount);
-        stats.put("adminCount", adminCount);
+        // 基础计数
+        stats.put("productCount", productRepository.count());
+        stats.put("planCount", planRepository.count());
+        stats.put("orderCount", orderRepository.count());
+        stats.put("adminCount", adminRepository.count());
+
+        // 今日订单数（SQL count）
+        long todayOrderCount = orderRepository.countByCreatedAtBetween(todayStart, todayEnd);
+        stats.put("todayOrderCount", todayOrderCount);
+
+        // 今日已支付订单数
+        long todayPaidCount = orderRepository.countByPayStatusAndCreatedAtBetween(1, todayStart, todayEnd);
+        stats.put("todayPaidCount", todayPaidCount);
+
+        // 今日收入（SQL SUM）
+        BigDecimal todayRevenue = orderRepository.sumPaidAmountBetween(todayStart, todayEnd);
+        stats.put("todayRevenue", todayRevenue != null ? todayRevenue : BigDecimal.ZERO);
+
+        // 总收入（所有已支付订单）
+        BigDecimal totalRevenue = orderRepository.findAll(
+                        (Specification<Order>) (root, query, cb) ->
+                                cb.equal(root.get("payStatus"), 1))
+                .stream()
+                .map(Order::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        stats.put("totalRevenue", totalRevenue);
+
+        stats.put("todayDate", LocalDate.now().toString());
 
         return stats;
     }
